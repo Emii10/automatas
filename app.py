@@ -2,14 +2,16 @@ from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 import re
 from typing import Dict, Set, List
+import os
 
 app = Flask(__name__)
-CORS(app)  # <- habilita CORS para que el HTML pueda llamar a la API
+CORS(app)  # permite que el frontend pueda llamar a la API
 
 # ------------ Servir index.html ------------
 
 @app.route("/")
 def index():
+    # Sirve el index.html desde la misma carpeta donde está app.py
     return send_from_directory(".", "index.html")
 
 # =====================
@@ -154,4 +156,6 @@ def lex_endpoint():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    # Para local usa 5000, en servidores tipo Render lee la variable PORT
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port,)
