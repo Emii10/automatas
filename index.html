@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Simulador AFN & Analizador Léxico</title>
+
+  <!-- Fuente -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg: #050816;
+      --bg-alt: #0b1020;
+      --card: #111827;
+      --card-soft: #1f2937;
+      --primary: #6366f1;
+      --primary-soft: rgba(99, 102, 241, 0.16);
+      --accent: #22c55e;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --danger: #f97373;
+      --radius-lg: 16px;
+      --shadow-soft: 0 20px 40px rgba(0, 0, 0, 0.45);
+      --transition: 180ms ease-out;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, #1d4ed8 0, transparent 55%),
+        radial-gradient(circle at bottom right, #22c55e 0, transparent 55%),
+        var(--bg);
+      background-attachment: fixed;
+      padding: 24px;
+    }
+
+    .page-wrapper {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .title-group h1 {
+      font-size: 1.9rem;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .title-badge {
+      font-size: 0.75rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--primary-soft);
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--primary);
+    }
+
+    .subtitle {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .tagline {
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(156, 163, 175, 0.2);
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tag-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--accent);
+      box-shadow: 0 0 12px rgba(34, 197, 94, 0.8);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      gap: 20px;
+    }
+
+    @media (max-width: 900px) {
+      .layout {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .card {
+      background: radial-gradient(circle at top left, rgba(148, 163, 184, 0.12), transparent 55%),
+                  radial-gradient(circle at bottom right, rgba(79, 70, 229, 0.16), transparent 55%),
+                  rgba(15, 23, 42, 0.96);
+      border-radius: var(--radius-lg);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      box-shadow: var(--shadow-soft);
+      padding: 16px 18px 18px;
+      backdrop-filter: blur(16px);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-title h2 {
+      margin: 0;
+      font-size: 1.1rem;
+    }
+
+    .pill {
+      font-size: 0.7rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      color: var(--muted);
+    }
+
+    .card-desc {
+      margin: 0 0 12px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    label {
+      font-weight: 500;
+      font-size: 0.8rem;
+      margin-top: 6px;
+      margin-bottom: 2px;
+      display: block;
+      color: var(--muted);
+    }
+
+    input[type="text"],
+    textarea {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid rgba(55, 65, 81, 0.9);
+      padding: 7px 9px;
+      font-size: 0.85rem;
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--text);
+      outline: none;
+      transition: border-color var(--transition), box-shadow var(--transition), background var(--transition), transform 120ms ease-out;
+    }
+
+    input[type="text"]:focus,
+    textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 1px rgba(129, 140, 248, 0.6);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 70px;
+      max-height: 250px;
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .transitions-form {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+      gap: 6px;
+      align-items: end;
+      margin-top: 8px;
+    }
+
+    @media (max-width: 720px) {
+      .transitions-form {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .btn {
+      border-radius: 999px;
+      border: none;
+      padding: 7px 14px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 120ms ease-out, box-shadow 120ms ease-out, background 120ms ease-out, opacity 120ms ease-out;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #4f46e5, #6366f1);
+      color: white;
+      box-shadow: 0 10px 25px rgba(79, 70, 229, 0.55);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 14px 30px rgba(79, 70, 229, 0.7);
+    }
+
+    .btn-outline {
+      background: transparent;
+      border: 1px solid rgba(148, 163, 184, 0.5);
+      color: var(--muted);
+      padding-inline: 12px;
+      font-size: 0.8rem;
+    }
+
+    .btn-outline:hover {
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--text);
+    }
+
+    .btn-danger {
+      background: rgba(248, 113, 113, 0.16);
+      color: #fecaca;
+      border-radius: 999px;
+      border: 1px solid rgba(248, 113, 113, 0.4);
+      font-size: 0.75rem;
+      padding: 4px 10px;
+      cursor: pointer;
+    }
+
+    .btn-danger:hover {
+      background: rgba(248, 113, 113, 0.28);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 0.8rem;
+    }
+
+    th, td {
+      border: 1px solid rgba(55, 65, 81, 0.9);
+      padding: 6px 8px;
+      text-align: left;
+    }
+
+    th {
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    tr:nth-child(even) td {
+      background: rgba(17, 24, 39, 0.9);
+    }
+
+    tr:nth-child(odd) td {
+      background: rgba(15, 23, 42, 0.92);
+    }
+
+    .badge-soft {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border-radius: 999px;
+      padding: 4px 8px;
+      font-size: 0.75rem;
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid rgba(129, 140, 248, 0.45);
+    }
+
+    .badge-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--primary);
+    }
+
+    pre {
+      background: #020617;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.78rem;
+      color: #e5e7eb;
+      border: 1px solid rgba(30, 64, 175, 0.8);
+      box-shadow: 0 16px 35px rgba(15, 23, 42, 0.7);
+      max-height: 260px;
+      overflow: auto;
+      margin-top: 10px;
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    .result-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 10px;
+    }
+
+    .result-header h3 {
+      margin: 0;
+      font-size: 0.9rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-chip {
+      font-size: 0.75rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+    }
+
+    .status-ok {
+      color: #bbf7d0;
+      border-color: rgba(52, 211, 153, 0.6);
+      background: rgba(22, 163, 74, 0.16);
+    }
+
+    .status-bad {
+      color: #fecaca;
+      border-color: rgba(248, 113, 113, 0.6);
+      background: rgba(239, 68, 68, 0.18);
+    }
+
+    .hint {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <header>
+      <div class="title-group">
+        <h1>
+          Simulador de AFN
+          <span class="title-badge">+ Análisis Léxico</span>
+        </h1>
+        <p class="subtitle">
+          Construye tu autómata, simula paso a paso y analiza código como en un mini–frontend de compiladores.
+        </p>
+      </div>
+      <div class="tagline">
+        <span class="tag-dot"></span>
+        Proyecto en Python + HTML/JS
+      </div>
+    </header>
+
+    <div class="layout">
+      <!-- ===================== AFN ===================== -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <span>🧠</span>
+            <h2>Simulador de AFN</h2>
+          </div>
+          <span class="pill">AFN con ε-transiciones</span>
+        </div>
+        <p class="card-desc">
+          Define tus estados, alfabeto y transiciones. Puedes usar
+          <code>ε</code> o <code>eps</code> para las transiciones epsilon.
+        </p>
+
+        <div class="grid-2">
+          <div>
+            <label for="states">Estados</label>
+            <input id="states" type="text" placeholder="q0,q1,q2" />
+            <p class="hint">Ejemplo: <code>q0,q1,q2</code></p>
+          </div>
+          <div>
+            <label for="alphabet">Alfabeto</label>
+            <input id="alphabet" type="text" placeholder="0,1" />
+            <p class="hint">Símbolos válidos de entrada</p>
+          </div>
+          <div>
+            <label for="start-state">Estado inicial</label>
+            <input id="start-state" type="text" placeholder="q0" />
+          </div>
+          <div>
+            <label for="accept-states">Estados de aceptación</label>
+            <input id="accept-states" type="text" placeholder="q2" />
+            <p class="hint">Ejemplo: <code>q2,q3</code></p>
+          </div>
+        </div>
+
+        <h3 style="font-size: 0.95rem; margin-top: 16px; margin-bottom: 4px;">Transiciones</h3>
+        <p class="hint">
+          Agrega las transiciones una por una. Ejemplo:
+          <code>de: q0, símbolo: ε, a: q1,q2</code>
+        </p>
+
+        <div class="transitions-form">
+          <div>
+            <label for="t-from">De (origen)</label>
+            <input id="t-from" type="text" placeholder="q0" />
+          </div>
+          <div>
+            <label for="t-symbol">Símbolo</label>
+            <input id="t-symbol" type="text" placeholder="0,1,ε,eps" />
+          </div>
+          <div>
+            <label for="t-to">A (destinos)</label>
+            <input id="t-to" type="text" placeholder="q1,q2" />
+          </div>
+          <button id="add-transition-btn" type="button" class="btn btn-outline">
+            + Agregar
+          </button>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>De</th>
+              <th>Símbolo</th>
+              <th>A</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="transitions-table-body">
+            <!-- Filas dinámicas -->
+          </tbody>
+        </table>
+
+        <div style="margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; justify-content: space-between;">
+          <div style="flex: 1 1 180px;">
+            <label for="input-str">Cadena de entrada</label>
+            <input id="input-str" type="text" placeholder="101" />
+            <p class="hint">La cadena que quieres probar en el AFN</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="clear-nfa-btn" type="button" class="btn btn-outline">
+              🗑 Limpiar AFN
+            </button>
+            <button id="simulate-btn" type="button" class="btn btn-primary">
+              ▶ Simular AFN
+            </button>
+          </div>
+        </div>
+
+        <div class="result-header">
+          <h3>
+            Resultado
+            <span class="badge-soft">
+              <span class="badge-dot"></span>
+              pasos de simulación
+            </span>
+          </h3>
+          <span id="nfa-status" class="status-chip" style="display:none;"></span>
+        </div>
+        <pre id="nfa-result">// Aquí aparecerán los pasos y el estado de aceptación.</pre>
+      </section>
+
+      <!-- ===================== LEX ===================== -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <span>🧩</span>
+            <h2>Analizador Léxico</h2>
+          </div>
+          <span class="pill">Lenguaje estilo C (demo)</span>
+        </div>
+        <p class="card-desc">
+          Escribe código y obtén la lista de tokens generados por el analizador léxico
+          implementado en el backend con Python.
+        </p>
+
+        <label for="code">Código fuente</label>
+        <textarea id="code" rows="10">int x = 10;
+if (x > 5) {
+  x = x + 1;
+}</textarea>
+        <p class="hint">
+          Soporta identificadores, números, operadores (+, -, *, /, ==, &lt;, &gt;, etc.) y
+          palabras reservadas básicas (<code>if</code>, <code>else</code>, <code>while</code>, <code>int</code>...).
+        </p>
+
+        <div style="margin-top: 10px; display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="clear-lex-btn" type="button" class="btn btn-outline">
+              🗑 Limpiar léxico
+            </button>
+            <button id="lex-btn" type="button" class="btn btn-primary">
+              🔍 Analizar léxicamente
+            </button>
+          </div>
+          <span class="hint">
+            Puedes copiar y pegar código más grande para probar.
+          </span>
+        </div>
+
+        <div class="result-header">
+          <h3>Tokens</h3>
+        </div>
+        <pre id="lex-result">// Aquí aparecerá el arreglo de tokens en formato JSON.</pre>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:5000";
+
+    // ---- Manejo de transiciones en la tabla ----
+    const transitions = []; // { from, symbol, to: [..] }
+
+    function renderTransitions() {
+      const tbody = document.getElementById("transitions-table-body");
+      tbody.innerHTML = "";
+      transitions.forEach((t, index) => {
+        const tr = document.createElement("tr");
+
+        const tdFrom = document.createElement("td");
+        tdFrom.textContent = t.from;
+        tr.appendChild(tdFrom);
+
+        const tdSymbol = document.createElement("td");
+        tdSymbol.textContent = t.symbol;
+        tr.appendChild(tdSymbol);
+
+        const tdTo = document.createElement("td");
+        tdTo.textContent = t.to.join(",");
+        tr.appendChild(tdTo);
+
+        const tdRemove = document.createElement("td");
+        const btnRemove = document.createElement("button");
+        btnRemove.textContent = "✕";
+        btnRemove.type = "button";
+        btnRemove.className = "btn-danger";
+        btnRemove.addEventListener("click", () => {
+          transitions.splice(index, 1);
+          renderTransitions();
+        });
+        tdRemove.style.textAlign = "center";
+        tdRemove.appendChild(btnRemove);
+        tr.appendChild(tdRemove);
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    document
+      .getElementById("add-transition-btn")
+      .addEventListener("click", () => {
+        const from = document.getElementById("t-from").value.trim();
+        let symbol = document.getElementById("t-symbol").value.trim();
+        const toStr = document.getElementById("t-to").value.trim();
+
+        if (!from || !symbol || !toStr) {
+          alert("Llena todos los campos de la transición.");
+          return;
+        }
+
+        if (symbol.toLowerCase() === "eps") {
+          symbol = "ε";
+        }
+
+        const to = toStr.split(",").map(s => s.trim()).filter(Boolean);
+
+        transitions.push({ from, symbol, to });
+        renderTransitions();
+
+        document.getElementById("t-from").value = "";
+        document.getElementById("t-symbol").value = "";
+        document.getElementById("t-to").value = "";
+      });
+
+    // ---- Construir el JSON del NFA a partir del formulario ----
+    function buildNFAFromForm() {
+      const statesStr = document.getElementById("states").value.trim();
+      const alphabetStr = document.getElementById("alphabet").value.trim();
+      const startState = document.getElementById("start-state").value.trim();
+      const acceptStatesStr = document.getElementById("accept-states").value.trim();
+
+      if (!statesStr || !alphabetStr || !startState || !acceptStatesStr) {
+        throw new Error("Faltan datos del AFN (estados, alfabeto, inicio o aceptación).");
+      }
+
+      const states = statesStr.split(",").map(s => s.trim()).filter(Boolean);
+      const alphabet = alphabetStr.split(",").map(s => s.trim()).filter(Boolean);
+      const acceptStates = acceptStatesStr.split(",").map(s => s.trim()).filter(Boolean);
+
+      if (!transitions.length) {
+        throw new Error("Debe haber al menos una transición.");
+      }
+
+      const transitionsJson = transitions.map(t => ({
+        from: t.from,
+        symbol: t.symbol,
+        to: t.to
+      }));
+
+      return {
+        states,
+        alphabet,
+        start_state: startState,
+        accept_states: acceptStates,
+        transitions: transitionsJson
+      };
+    }
+
+    // --- Limpiar AFN ---
+    function clearNFAForm() {
+      document.getElementById("states").value = "";
+      document.getElementById("alphabet").value = "";
+      document.getElementById("start-state").value = "";
+      document.getElementById("accept-states").value = "";
+      document.getElementById("t-from").value = "";
+      document.getElementById("t-symbol").value = "";
+      document.getElementById("t-to").value = "";
+      document.getElementById("input-str").value = "";
+      transitions.length = 0;
+      renderTransitions();
+
+      const resultEl = document.getElementById("nfa-result");
+      resultEl.textContent = "// Aquí aparecerán los pasos y el estado de aceptación.";
+
+      const statusEl = document.getElementById("nfa-status");
+      statusEl.style.display = "none";
+      statusEl.className = "status-chip";
+    }
+
+    document.getElementById("clear-nfa-btn").addEventListener("click", clearNFAForm);
+
+    // --- Simulación AFN ---
+    document.getElementById("simulate-btn").addEventListener("click", async () => {
+      const resultEl = document.getElementById("nfa-result");
+      const statusEl = document.getElementById("nfa-status");
+      resultEl.textContent = "";
+      statusEl.style.display = "none";
+      statusEl.className = "status-chip";
+
+      try {
+        const inputStr = document.getElementById("input-str").value;
+        const nfa = buildNFAFromForm();
+
+        const response = await fetch(`${API_BASE}/simulate_nfa`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ nfa, input_str: inputStr })
+        });
+
+        if (!response.ok) {
+          const errText = await response.text();
+          throw new Error("Error HTTP: " + response.status + " - " + errText);
+        }
+
+        const data = await response.json();
+        resultEl.textContent = JSON.stringify(data, null, 2);
+
+        statusEl.style.display = "inline-block";
+        if (data.accepted) {
+          statusEl.textContent = "Cadena aceptada";
+          statusEl.classList.add("status-ok");
+        } else {
+          statusEl.textContent = "Cadena NO aceptada";
+          statusEl.classList.add("status-bad");
+        }
+      } catch (err) {
+        resultEl.textContent = "Error: " + err.message;
+      }
+    });
+
+    // --- Limpiar léxico ---
+    function clearLex() {
+      document.getElementById("code").value = "";
+      document.getElementById("lex-result").textContent =
+        "// Aquí aparecerá el arreglo de tokens en formato JSON.";
+    }
+
+    document.getElementById("clear-lex-btn").addEventListener("click", clearLex);
+
+    // --- Análisis léxico ---
+    document.getElementById("lex-btn").addEventListener("click", async () => {
+      const code = document.getElementById("code").value;
+      const resultEl = document.getElementById("lex-result");
+      resultEl.textContent = "";
+
+      try {
+        const response = await fetch(`${API_BASE}/lex`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code })
+        });
+
+        if (!response.ok) {
+          const errText = await response.text();
+          throw new Error("Error HTTP: " + response.status + " - " + errText);
+        }
+
+        const data = await response.json();
+        resultEl.textContent = JSON.stringify(data.tokens, null, 2);
+      } catch (err) {
+        resultEl.textContent = "Error: " + err.message;
+      }
+    });
+  </script>
+</body>
+</html>
