@@ -363,6 +363,110 @@
       color: var(--muted);
       margin-top: 2px;
     }
+
+    /* Buffering extra */
+    /* Buffering mejorado */
+.buffer-strip {
+  position: relative;
+  background: #020617;
+  border-radius: 12px;
+  padding: 18px 16px 16px;
+  margin-bottom: 10px;
+  border: 1px solid rgba(30, 64, 175, 0.9);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.9);
+}
+
+.buffer-strip-header {
+  position: absolute;
+  top: 6px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  color: #9ca3af;
+  pointer-events: none;
+}
+
+.buffer-label {
+  text-transform: lowercase;
+}
+
+.buffer-label.begin {
+  color: #38bdf8;
+}
+
+.buffer-label.eof {
+  color: #6b7280;
+}
+
+.buffer-tape {
+  font-size: 1.05rem;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #020617;
+  border: 1px solid #1f2937;
+
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;   /* 👉 permite desplazar a la derecha */
+  white-space: nowrap;
+}
+
+
+.buffer-char {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 22px;        /* puedes bajar a 18 si quieres que quepan más */
+  height: 28px;
+  margin-right: 4px;
+
+  border-radius: 4px;
+  border: 1px solid #1f2937;
+  background: #020617;
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.9);
+
+  color: #e5e7eb;
+  font-weight: 500;
+}
+
+.buffer-char.current {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.7);
+  background: #022c22;
+  color: #facc15;
+}
+
+.forward-label {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.7rem;
+  color: #facc15;
+  pointer-events: none;
+  transition: left 0.15s ease-out;
+}
+
+.buffer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.buffer-box {
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(55, 65, 81, 0.9);
+  font-size: 0.8rem;
+  min-height: 40px;
+}
+
+    
   </style>
 </head>
 <body>
@@ -379,7 +483,7 @@
       </div>
       <div class="tagline">
         <span class="tag-dot"></span>
-        Proyecto en Python + HTML/JS
+        Proyecto en Python + HTML
       </div>
     </header>
 
@@ -492,24 +596,27 @@
         <div class="card-header">
           <div class="card-title">
             <span>🧩</span>
-            <h2>Analizador Léxico</h2>
+            <h2>Laboratorio Interactivo</h2>
           </div>
-          <span class="pill">Lenguaje estilo C (demo)</span>
+          <span class="pill">Tabla de Tokens (Salida)</span>
         </div>
         <p class="card-desc">
-          Escribe código y obtén la lista de tokens generados por el analizador léxico
-          implementado en el backend con Python.
+          Escribe código y obtén la lista de tokens generados por el analizador léxico.
         </p>
 
-        <label for="code">Código fuente</label>
-        <textarea id="code" rows="10">int x = 10;
-if (x > 5) {
-  x = x + 1;
+        <label for="code">código_fuente.xyz</label>
+        <textarea id="code" rows="12">int main() {
+  // Declaracion de variables
+  float salario = 1500.50;
+  string nombre = "Juan";
+
+  if (salario > 1000) {
+    return true;
+  } else {
+    // Error forzado:
+    int @contador = 0;
+  }
 }</textarea>
-        <p class="hint">
-          Soporta identificadores, números, operadores (+, -, *, /, ==, &lt;, &gt;, etc.) y
-          palabras reservadas básicas (<code>if</code>, <code>else</code>, <code>while</code>, <code>int</code>...).
-        </p>
 
         <div style="margin-top: 10px; display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap;">
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -525,18 +632,80 @@ if (x > 5) {
           </span>
         </div>
 
-        <div class="result-header">
-          <h3>Tokens</h3>
+        <div class="result-header" style="margin-top:16px;">
+          <h3>Tabla de Tokens (Salida)</h3>
+          <span id="lex-count" class="pill">0 tokens</span>
         </div>
-        <pre id="lex-result">// Aquí aparecerá el arreglo de tokens en formato JSON.</pre>
+
+        <table>
+          <thead>
+            <tr>
+              <th>TOKEN (CATEGORÍA)</th>
+              <th>LEXEMA (VALOR)</th>
+              <th>POSICIÓN</th>
+            </tr>
+          </thead>
+          <tbody id="lex-table-body">
+            <!-- filas dinámicas -->
+          </tbody>
+        </table>
       </section>
     </div>
+
+    <!-- ===================== BUFFERING ===================== -->
+    <section class="card" style="margin-top:20px;">
+      <div class="card-header">
+        <div class="card-title">
+          <span>📦</span>
+          <h2>Herramienta 2: Buffering</h2>
+        </div>
+        <span class="pill">Simulador de Input Buffering (Doble Buffer)</span>
+      </div>
+      <p class="card-desc">
+        El texto se carga en un doble buffer. El puntero <code>forward</code> recorre carácter por carácter.
+      </p>
+
+      <div style="background:#020617;border-radius:12px;padding:12px 14px;margin-bottom:10px;border:1px solid rgba(30,64,175,0.8);">
+        <div style="display:flex;justify-content:space-between;font-size:0.7rem;color:#9ca3af;margin-bottom:4px;">
+          <span>begin</span>
+          <span>eof</span>
+        </div>
+        <div id="buffer-tape" class="buffer-tape"></div>
+        <div style="text-align:center;margin-top:4px;font-size:0.7rem;color:#facc15;" id="forward-label">
+          forward
+        </div>
+      </div>
+
+      <label for="buffer-input">Código de entrada</label>
+      <textarea id="buffer-input" rows="2">int x = 20; if (x > 10) return x;</textarea>
+      <p class="hint">Ejemplo similar al de la captura.</p>
+
+      <div style="margin-top:10px; display:flex; flex-wrap:wrap; gap:8px;">
+        <button type="button" class="btn btn-primary" id="buffer-read-btn">📖 Leer Char</button>
+        <button type="button" class="btn btn-outline" id="buffer-reset-btn">🔁 Reiniciar</button>
+      </div>
+
+      <div class="buffer-grid">
+        <div class="buffer-box" style="border-color:#22c55e;background:rgba(22,163,74,0.06);">
+          <strong>BUFFER A</strong>
+          <div id="bufferA" style="margin-top:4px;"></div>
+        </div>
+        <div class="buffer-box" style="opacity:0.9;">
+          <strong>BUFFER B</strong>
+          <div id="bufferB" style="margin-top:4px;"></div>
+        </div>
+      </div>
+
+      <p class="hint" id="buffer-status" style="margin-top:6px;"></p>
+    </section>
+
   </div>
 
   <script>
-    const API_BASE = "http://127.0.0.1:5000";
+    // En servidor y en local usamos rutas relativas
+    const API_BASE = "";
 
-    // ---- Manejo de transiciones en la tabla ----
+    // ========= AFN =========
     const transitions = []; // { from, symbol, to: [..] }
 
     function renderTransitions() {
@@ -574,8 +743,7 @@ if (x > 5) {
       });
     }
 
-    document
-      .getElementById("add-transition-btn")
+    document.getElementById("add-transition-btn")
       .addEventListener("click", () => {
         const from = document.getElementById("t-from").value.trim();
         let symbol = document.getElementById("t-symbol").value.trim();
@@ -600,7 +768,6 @@ if (x > 5) {
         document.getElementById("t-to").value = "";
       });
 
-    // ---- Construir el JSON del NFA a partir del formulario ----
     function buildNFAFromForm() {
       const statesStr = document.getElementById("states").value.trim();
       const alphabetStr = document.getElementById("alphabet").value.trim();
@@ -634,7 +801,6 @@ if (x > 5) {
       };
     }
 
-    // --- Limpiar AFN ---
     function clearNFAForm() {
       document.getElementById("states").value = "";
       document.getElementById("alphabet").value = "";
@@ -657,7 +823,6 @@ if (x > 5) {
 
     document.getElementById("clear-nfa-btn").addEventListener("click", clearNFAForm);
 
-    // --- Simulación AFN ---
     document.getElementById("simulate-btn").addEventListener("click", async () => {
       const resultEl = document.getElementById("nfa-result");
       const statusEl = document.getElementById("nfa-status");
@@ -696,20 +861,22 @@ if (x > 5) {
       }
     });
 
-    // --- Limpiar léxico ---
+    // ========= LÉXICO =========
     function clearLex() {
       document.getElementById("code").value = "";
-      document.getElementById("lex-result").textContent =
-        "// Aquí aparecerá el arreglo de tokens en formato JSON.";
+      document.getElementById("lex-table-body").innerHTML = "";
+      document.getElementById("lex-count").textContent = "0 tokens";
     }
 
     document.getElementById("clear-lex-btn").addEventListener("click", clearLex);
 
-    // --- Análisis léxico ---
     document.getElementById("lex-btn").addEventListener("click", async () => {
       const code = document.getElementById("code").value;
-      const resultEl = document.getElementById("lex-result");
-      resultEl.textContent = "";
+      const tbody = document.getElementById("lex-table-body");
+      const countEl = document.getElementById("lex-count");
+
+      tbody.innerHTML = "";
+      countEl.textContent = "...";
 
       try {
         const response = await fetch(`${API_BASE}/lex`, {
@@ -724,11 +891,95 @@ if (x > 5) {
         }
 
         const data = await response.json();
-        resultEl.textContent = JSON.stringify(data.tokens, null, 2);
+        const tokens = data.tokens || [];
+
+        tokens.forEach(tok => {
+          const tr = document.createElement("tr");
+
+          const tipo = tok.type || tok.category || tok.token_type || "";
+          const lexema = tok.lexeme || tok.value || tok.lexema || "";
+          const linea = tok.line ?? tok.linea ?? tok.row ?? "?";
+          const columna = tok.column ?? tok.columna ?? tok.col ?? "?";
+          const pos = `L:${linea} C:${columna}`;
+
+          const tdTipo = document.createElement("td");
+          tdTipo.textContent = tipo;
+
+          const tdLex = document.createElement("td");
+          tdLex.textContent = lexema;
+
+          const tdPos = document.createElement("td");
+          tdPos.textContent = pos;
+
+          tr.appendChild(tdTipo);
+          tr.appendChild(tdLex);
+          tr.appendChild(tdPos);
+          tbody.appendChild(tr);
+        });
+
+        countEl.textContent = `${tokens.length} tokens`;
       } catch (err) {
-        resultEl.textContent = "Error: " + err.message;
+        countEl.textContent = "Error";
+        tbody.innerHTML = `<tr><td colspan="3">Error: ${err.message}</td></tr>`;
       }
     });
+
+    // ========= BUFFERING =========
+    let bufferString = "";
+    let splitIndex = 0;
+    let forwardPtr = 0;
+
+    function renderBuffer() {
+      const tapeEl = document.getElementById("buffer-tape");
+      const bufAEl = document.getElementById("bufferA");
+      const bufBEl = document.getElementById("bufferB");
+      const statusEl = document.getElementById("buffer-status");
+
+      tapeEl.innerHTML = "";
+      for (let i = 0; i < bufferString.length; i++) {
+        const span = document.createElement("span");
+        span.className = "buffer-char" + (i === forwardPtr ? " current" : "");
+        const ch = bufferString[i] === " " ? "·" : bufferString[i];
+        span.textContent = ch;
+        tapeEl.appendChild(span);
+      }
+
+      const a = bufferString.slice(0, splitIndex);
+      const b = bufferString.slice(splitIndex);
+      bufAEl.textContent = `"${a}"`;
+      bufBEl.textContent = `"${b}"`;
+
+      if (!bufferString.length) {
+        statusEl.textContent = "Sin texto cargado.";
+      } else if (forwardPtr >= bufferString.length) {
+        statusEl.textContent = "EOF alcanzado (no hay más caracteres que leer).";
+      } else {
+        statusEl.textContent = `forward en posición ${forwardPtr} (carácter: "${bufferString[forwardPtr]}")`;
+      }
+    }
+
+    function resetBuffer() {
+      bufferString = document.getElementById("buffer-input").value || "";
+      splitIndex = Math.ceil(bufferString.length / 2);
+      forwardPtr = 0;
+      renderBuffer();
+    }
+
+    document.getElementById("buffer-reset-btn").addEventListener("click", resetBuffer);
+
+    document.getElementById("buffer-read-btn").addEventListener("click", () => {
+      if (!bufferString) {
+        resetBuffer();
+        return;
+      }
+      if (forwardPtr < bufferString.length) {
+        forwardPtr++;
+      }
+      renderBuffer();
+    });
+
+    // inicializar buffering al cargar
+    resetBuffer();
   </script>
 </body>
 </html>

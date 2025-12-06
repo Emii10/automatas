@@ -1,161 +1,331 @@
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
-import re
-from typing import Dict, Set, List
-import os
+import string  # <- para detectar prácticamente cualquier símbolo de puntuación
 
-app = Flask(__name__)
-CORS(app)  # permite que el frontend pueda llamar a la API
+app = Flask(__name__, static_folder=".", static_url_path="")
+CORS(app)
 
-# ------------ Servir index.html ------------
+# =====================================================
+#      LÓGICA DEL AFN
+# =====================================================
+
+def build_transition_map(transitions):
+    """
+    Transforma la lista de transiciones en un diccionario:
+    (estado, símbolo) -> conjunto de estados destino
+    """
+    trans_map = {}
+    for t in transitions:
+        src = t["from"]
+        symbol = t["symbol"]
+        for dst in t["to"]:
+            key = (src, symbol)
+            if key not in trans_map:
+                trans_map[key] = set()
+            trans_map[key].add(dst)
+    return trans_map
+
+
+def epsilon_closure(trans_map, states):
+    """
+    Cierre epsilon de un conjunto de estados.
+    Acepta símbolos 'ε' y 'eps' como epsilon.
+    """
+    stack = list(states)
+    closure = set(states)
+
+    while stack:
+        s = stack.pop()
+        for sym in ("ε", "eps"):
+            key = (s, sym)
+            for dst in trans_map.get(key, set()):
+                if dst not in closure:
+                    closure.add(dst)
+                    stack.append(dst)
+
+    return closure
+
+
+def move(trans_map, states, symbol):
+    """
+    Mueve el AFN con un símbolo dado desde un conjunto de estados.
+    """
+    result = set()
+    for s in states:
+        key = (s, symbol)
+        result |= trans_map.get(key, set())
+    return result
+
+
+def simulate_nfa(nfa, input_str):
+    """
+    Simula el AFN recibido en formato JSON.
+    """
+    start = nfa["start_state"]
+    accept_states = set(nfa["accept_states"])
+    transitions = nfa["transitions"]
+
+    trans_map = build_transition_map(transitions)
+
+    current = epsilon_closure(trans_map, {start})
+    steps = [{
+        "position": 0,
+        "symbol": "",
+        "current_states": sorted(current),
+        "note": "ε-cierre inicial"
+    }]
+
+    pos = 0
+    for ch in input_str:
+        pos += 1
+        moved = move(trans_map, current, ch)
+        current = epsilon_closure(trans_map, moved)
+        steps.append({
+            "position": pos,
+            "symbol": ch,
+            "current_states": sorted(current),
+            "note": ""
+        })
+
+    accepted = any(s in accept_states for s in current)
+    return {
+        "accepted": accepted,
+        "current_states": sorted(current),
+        "steps": steps
+    }
+
+# =====================================================
+#      ANALIZADOR LÉXICO MEJORADO (MÁS CARACTERES)
+# =====================================================
+
+KEYWORDS = {
+    "int", "float", "if", "else", "while", "for",
+    "return", "string", "bool", "true", "false", "void",
+    "char", "double"
+}
+
+DOUBLE_OPS = {
+    "==", "!=", ">=", "<=", "&&", "||",
+    "++", "--", "+=", "-=", "*=", "/=", "%=",
+    "<<", ">>", "->", "::"
+}
+
+SINGLE_OPS = set("+-*/%=!<>&|^~")
+DELIMITERS = set("(){}[];,.:#")
+
+def lex_code(code: str):
+    """
+    Analizador léxico sencillo estilo C.
+    Recorre TODO el código y genera tokens con:
+    - type  : tipo de token (PALABRA_RESERVADA, IDENTIFICADOR, NUMERO, CADENA,
+              CARACTER, OPERADOR, DELIMITADOR, SIMBOLO, ERROR)
+    - lexeme: texto del token
+    - line  : número de línea (1-based)
+    - column: columna inicial (1-based)
+    """
+    tokens = []
+    lines = code.splitlines()
+
+    for line_number, line in enumerate(lines, start=1):
+        i = 0
+        length = len(line)
+
+        while i < length:
+            ch = line[i]
+
+            # Espacios en blanco
+            if ch.isspace():
+                i += 1
+                continue
+
+            # Comentario //
+            if ch == "/" and i + 1 < length and line[i+1] == "/":
+                # ignorar el resto de la línea
+                break
+
+            # Cadenas "..."
+            if ch == '"':
+                start_col = i + 1
+                lexeme = '"'
+                i += 1
+                while True:
+                    if i >= length:
+                        # cadena sin cerrar
+                        tokens.append({
+                            "type": "ERROR",
+                            "lexeme": lexeme,
+                            "line": line_number,
+                            "column": start_col
+                        })
+                        break
+                    # escape \" o \\ etc.
+                    if line[i] == '\\' and i + 1 < length:
+                        lexeme += line[i] + line[i+1]
+                        i += 2
+                        continue
+                    if line[i] == '"':
+                        lexeme += '"'
+                        i += 1
+                        tokens.append({
+                            "type": "CADENA",
+                            "lexeme": lexeme,
+                            "line": line_number,
+                            "column": start_col
+                        })
+                        break
+                    lexeme += line[i]
+                    i += 1
+                continue
+
+            # Literales de carácter: 'a' o '\n'
+            if ch == "'":
+                start_col = i + 1
+                lexeme = "'"
+                i += 1
+                if i < length:
+                    if line[i] == '\\' and i + 1 < length:
+                        lexeme += line[i] + line[i+1]
+                        i += 2
+                    else:
+                        lexeme += line[i]
+                        i += 1
+                if i < length and line[i] == "'":
+                    lexeme += "'"
+                    i += 1
+                    tokens.append({
+                        "type": "CARACTER",
+                        "lexeme": lexeme,
+                        "line": line_number,
+                        "column": start_col
+                    })
+                else:
+                    tokens.append({
+                        "type": "ERROR",
+                        "lexeme": lexeme,
+                        "line": line_number,
+                        "column": start_col
+                    })
+                continue
+
+            # Identificadores o palabras reservadas
+            if ch.isalpha() or ch == "_":
+                start_col = i + 1
+                lexeme = ch
+                i += 1
+                while i < length and (line[i].isalnum() or line[i] == "_"):
+                    lexeme += line[i]
+                    i += 1
+                token_type = "PALABRA_RESERVADA" if lexeme in KEYWORDS else "IDENTIFICADOR"
+                tokens.append({
+                    "type": token_type,
+                    "lexeme": lexeme,
+                    "line": line_number,
+                    "column": start_col
+                })
+                continue
+
+            # Números (enteros y flotantes)
+            if ch.isdigit():
+                start_col = i + 1
+                lexeme = ch
+                i += 1
+                has_dot = False
+                while i < length and (line[i].isdigit() or (line[i] == "." and not has_dot)):
+                    if line[i] == ".":
+                        has_dot = True
+                    lexeme += line[i]
+                    i += 1
+                tokens.append({
+                    "type": "NUMERO",
+                    "lexeme": lexeme,
+                    "line": line_number,
+                    "column": start_col
+                })
+                continue
+
+            # Operadores de dos caracteres
+            if i + 1 < length:
+                two = line[i:i+2]
+                if two in DOUBLE_OPS:
+                    tokens.append({
+                        "type": "OPERADOR",
+                        "lexeme": two,
+                        "line": line_number,
+                        "column": i + 1
+                    })
+                    i += 2
+                    continue
+
+            # Operadores de un carácter
+            if ch in SINGLE_OPS:
+                tokens.append({
+                    "type": "OPERADOR",
+                    "lexeme": ch,
+                    "line": line_number,
+                    "column": i + 1
+                })
+                i += 1
+                continue
+
+            # Delimitadores clásicos
+            if ch in DELIMITERS:
+                tokens.append({
+                    "type": "DELIMITADOR",
+                    "lexeme": ch,
+                    "line": line_number,
+                    "column": i + 1
+                })
+                i += 1
+                continue
+
+            # Cualquier otro signo de puntuación lo tomamos como SIMBOLO,
+            # para que también "cuente" y no se pierda ni corte el análisis.
+            if ch in string.punctuation:
+                tokens.append({
+                    "type": "SIMBOLO",
+                    "lexeme": ch,
+                    "line": line_number,
+                    "column": i + 1
+                })
+                i += 1
+                continue
+
+            # Cualquier otra cosa MUY rara: ERROR
+            tokens.append({
+                "type": "ERROR",
+                "lexeme": ch,
+                "line": line_number,
+                "column": i + 1
+            })
+            i += 1
+
+    return tokens
+
+# =====================================================
+#      RUTAS FLASK
+# =====================================================
 
 @app.route("/")
 def index():
-    # Sirve el index.html desde la misma carpeta donde está app.py
+    # Sirve tu index.html de la misma carpeta
     return send_from_directory(".", "index.html")
 
-# =====================
-#   LÓGICA DE AFN
-# =====================
-
-class NFA:
-    def __init__(self, states, alphabet, transitions, start_state, accept_states):
-        self.states = set(states)
-        self.alphabet = set(alphabet)
-        self.transitions: Dict[tuple, Set[str]] = transitions
-        self.start_state = start_state
-        self.accept_states = set(accept_states)
-
-    def epsilon_closure(self, states: Set[str]) -> Set[str]:
-        stack = list(states)
-        closure = set(states)
-
-        while stack:
-            state = stack.pop()
-            for (s, symbol), dests in self.transitions.items():
-                if s == state and symbol == 'ε':
-                    for d in dests:
-                        if d not in closure:
-                            closure.add(d)
-                            stack.append(d)
-        return closure
-
-    def move(self, states: Set[str], symbol: str) -> Set[str]:
-        result = set()
-        for state in states:
-            dests = self.transitions.get((state, symbol), set())
-            result |= dests
-        return result
-
-    def simulate(self, input_str: str):
-        current_states = self.epsilon_closure({self.start_state})
-        steps = [{
-            "symbol": "ε-closure(start)",
-            "current_states": sorted(list({self.start_state})),
-            "closure": sorted(list(current_states))
-        }]
-
-        for symbol in input_str:
-            move_states = self.move(current_states, symbol)
-            closure = self.epsilon_closure(move_states)
-            steps.append({
-                "symbol": symbol,
-                "current_states": sorted(list(move_states)),
-                "closure": sorted(list(closure))
-            })
-            current_states = closure
-
-        accepted = len(current_states & self.accept_states) > 0
-        return {
-            "steps": steps,
-            "accepted": accepted,
-            "final_states": sorted(list(current_states))
-        }
-
-
-def build_nfa_from_json(data) -> NFA:
-    states = data["states"]
-    alphabet = data["alphabet"]
-    start_state = data["start_state"]
-    accept_states = data["accept_states"]
-    trans_list = data["transitions"]
-
-    transitions: Dict[tuple, Set[str]] = {}
-    for t in trans_list:
-        key = (t["from"], t["symbol"])
-        dests = set(t["to"])
-        if key in transitions:
-            transitions[key] |= dests
-        else:
-            transitions[key] = dests
-
-    return NFA(states, alphabet, transitions, start_state, accept_states)
-
-
-@app.route("/simulate_nfa", methods=["POST"])
-def simulate_nfa():
-    data = request.get_json()
-    nfa_data = data["nfa"]
+@app.post("/simulate_nfa")
+def api_simulate_nfa():
+    data = request.get_json(force=True)
+    nfa = data.get("nfa", {})
     input_str = data.get("input_str", "")
-
-    nfa = build_nfa_from_json(nfa_data)
-    result = nfa.simulate(input_str)
+    result = simulate_nfa(nfa, input_str)
     return jsonify(result)
 
-# =========================
-#   ANALIZADOR LÉXICO
-# =========================
-
-TOKEN_SPECS = [
-    ("NUMBER",   r'\d+(\.\d+)?'),
-    ("ID",       r'[A-Za-z_]\w*'),
-    ("OP",       r'==|!=|<=|>=|\+|-|\*|/|=|<|>'),
-    ("LPAREN",   r'\('),
-    ("RPAREN",   r'\)'),
-    ("LBRACE",   r'\{'),
-    ("RBRACE",   r'\}'),
-    ("SEMICOL",  r';'),
-    ("COMMA",    r','),
-    ("WS",       r'[ \t\n]+'),
-    ("MISMATCH", r'.'),
-]
-
-KEYWORDS = {
-    "if", "else", "while", "for", "int", "float", "return", "void"
-}
-
-master_pat = re.compile(
-    "|".join(f"(?P<{name}>{pattern})" for name, pattern in TOKEN_SPECS)
-)
-
-def lex(code: str):
-    tokens: List[dict] = []
-    for mo in master_pat.finditer(code):
-        kind = mo.lastgroup
-        value = mo.group()
-        pos = mo.start()
-
-        if kind == "WS":
-            continue
-        elif kind == "ID" and value in KEYWORDS:
-            kind = "KEYWORD"
-        elif kind == "MISMATCH":
-            tokens.append({"type": "ERROR", "value": value, "pos": pos})
-            continue
-
-        tokens.append({"type": kind, "value": value, "pos": pos})
-    return tokens
-
-
-@app.route("/lex", methods=["POST"])
-def lex_endpoint():
-    data = request.get_json()
+@app.post("/lex")
+def api_lex():
+    data = request.get_json(force=True)
     code = data.get("code", "")
-    tokens = lex(code)
+    tokens = lex_code(code)
     return jsonify({"tokens": tokens})
 
+# =====================================================
 
 if __name__ == "__main__":
-    # Para local usa 5000, en servidores tipo Render lee la variable PORT
-    port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port,)
+    app.run(debug=True)
